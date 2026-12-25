@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -14,7 +16,29 @@ jobs:
       - name: Build
         run: |
           set -e
-          unzip -q APEX_DYNASTY_3D.zip
+          unzip -q apex.zip
           BASE=https://github.com/godotengine/godot/releases/download/4.3-stable
           wget -q $BASE/Godot_v4.3-stable_linux.x86_64.zip $BASE/Godot_v4.3-stable_export_templates.tpz
-          unz
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          unzip -q Godot_v4.3-stable_export_templates.tpz
+          mv templates ~/.local/share/godot/export_templates/4.3.stable
+          keytool -genkeypair -keystore $HOME/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+          cat > ~/.config/godot/editor_settings-4.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          G=$PWD/Godot_v4.3-stable_linux.x86_64
+          $G --headless --path apex --import
+          $G --headless --path apex --export-debug Android $PWD/APEX_DYNASTY.apk
+          test -s APEX_DYNASTY.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: APEX_DYNASTY.apk
